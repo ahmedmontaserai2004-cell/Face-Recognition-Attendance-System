@@ -1,0 +1,3 @@
+Model,Test Accuracy
+Linear SVM,100.0
+PCA + KNN,96.23

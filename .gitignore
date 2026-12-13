@@ -1,0 +1,55 @@
+
+# Virtual Environments
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Student biometric data
+data/students/
+data/unknown/
+
+# External and processed datasets
+data/external/
+data/processed/
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Experimental models
+saved_models/
+*.pth
+*.pt
+*.pkl
+*.joblib
+*.onnx
+
+# Logs
+logs/
+*.log
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE
+.vscode/
+.idea/
+
+# Operating System
+.DS_Store
+Thumbs.db
+
+# Local datasets and biometric data
+data/
+

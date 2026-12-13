@@ -1,0 +1,588 @@
+
+from datetime import datetime
+
+from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
+
+from src.database.models import (
+    Student,
+    FaceEmbedding,
+    Lecture,
+    LectureEnrollment,
+    Attendance
+)
+
+from src.face_recognition.embedding_manager import EmbeddingManager
+
+
+embedding_manager = EmbeddingManager()
+
+
+# ==========================================
+# STUDENT OPERATIONS
+# ==========================================
+
+
+def create_student(
+    db,
+    student_code,
+    full_name,
+    email=None,
+    department=None,
+    level=None,
+    commit=True
+):
+    student = Student(
+        student_code=student_code,
+        full_name=full_name,
+        email=email,
+        department=department,
+        level=level
+    )
+
+    try:
+        db.add(student)
+        
+        if commit:
+            db.commit()
+            db.refresh(student)
+        else:
+            db.flush()
+
+        return student
+
+    except IntegrityError:
+        db.rollback()
+        raise ValueError("Student code or email already exists")
+
+
+
+def get_student_by_id(db, student_id):
+    return db.query(Student).filter(
+        Student.id == student_id
+    ).first()
+
+
+def get_student_by_code(db, student_code):
+    return db.query(Student).filter(
+        Student.student_code == student_code
+    ).first()
+
+
+def get_all_students(db, active_only=True):
+    query = db.query(Student)
+
+    if active_only:
+        query = query.filter(Student.is_active == True)
+
+    return query.all()
+
+
+def update_student(db, student_id, **kwargs):
+    student = get_student_by_id(db, student_id)
+
+    if student is None:
+        raise ValueError("Student not found")
+
+    allowed_fields = {
+        "student_code",
+        "full_name",
+        "email",
+        "department",
+        "level",
+        "is_active"
+    }
+
+    for key, value in kwargs.items():
+        if key not in allowed_fields:
+            raise ValueError(f"Invalid student field: {key}")
+
+        setattr(student, key, value)
+
+    try:
+        db.commit()
+        db.refresh(student)
+        return student
+
+    except IntegrityError:
+        db.rollback()
+        raise ValueError("Student code or email already exists")
+
+
+# def delete_student(db, student_id):
+#     student = get_student_by_id(db, student_id)
+
+#     if student is None:
+#         raise ValueError("Student not found")
+
+#     if student.attendance_records or student.enrollments:
+#         raise ValueError(
+#             "Cannot delete student with attendance or enrollments. "
+#             "Deactivate the student instead."
+#         )
+
+#     db.delete(student)
+#     db.commit()
+
+#     return True
+
+
+def delete_student(db, student_id):
+    student = get_student_by_id(db, student_id)
+
+    if student is None:
+        raise ValueError("Student not found")
+
+    try:
+        # 1. Delete attendance records
+        db.query(Attendance).filter(
+            Attendance.student_id == student_id
+        ).delete(synchronize_session=False)
+
+        # 2. Delete lecture enrollments
+        db.query(LectureEnrollment).filter(
+            LectureEnrollment.student_id == student_id
+        ).delete(synchronize_session=False)
+
+        # 3. Delete face embeddings
+        db.query(FaceEmbedding).filter(
+            FaceEmbedding.student_id == student_id
+        ).delete(synchronize_session=False)
+
+        # 4. Delete student
+        db.delete(student)
+
+        # Commit all operations together
+        db.commit()
+
+        return True
+
+    except Exception:
+        db.rollback()
+        raise
+
+# ==========================================
+# FACE EMBEDDING OPERATIONS
+# ==========================================
+
+
+def create_face_embedding(db, student_id, embedding, commit=True):
+    student = get_student_by_id(db, student_id)
+
+    if student is None:
+        raise ValueError("Student not found")
+
+    if not student.is_active:
+        raise ValueError("Student is inactive")
+
+    embedding_bytes = embedding_manager.serialize(embedding)
+
+    face_embedding = FaceEmbedding(
+        student_id=student_id,
+        embedding=embedding_bytes
+    )
+
+    db.add(face_embedding)
+
+    if commit:
+        db.commit()
+        db.refresh(face_embedding)
+    else:
+        db.flush()
+
+    return face_embedding
+
+
+def get_student_embeddings(db, student_id):
+    records = db.query(FaceEmbedding).filter(
+        FaceEmbedding.student_id == student_id
+    ).all()
+
+    return [
+        embedding_manager.deserialize(record.embedding)
+        for record in records
+    ]
+
+
+def get_all_face_embeddings(db):
+    records = db.query(FaceEmbedding).join(
+        Student
+    ).filter(
+        Student.is_active == True
+    ).all()
+
+    return [
+        {
+            "student_id": record.student_id,
+            "embedding_id": record.id,
+            "embedding": embedding_manager.deserialize(
+                record.embedding
+            )
+        }
+        for record in records
+    ]
+
+
+def delete_face_embedding(db, embedding_id):
+    record = db.query(FaceEmbedding).filter(
+        FaceEmbedding.id == embedding_id
+    ).first()
+
+    if record is None:
+        raise ValueError("Face embedding not found")
+
+    db.delete(record)
+    db.commit()
+
+    return True
+
+
+# ==========================================
+# LECTURE OPERATIONS
+# ==========================================
+
+def create_lecture(
+    db,
+    lecture_name,
+    course_name,
+    lecture_date,
+    start_time,
+    end_time
+):
+    if start_time >= end_time:
+        raise ValueError("End time must be after start time")
+
+    lecture = Lecture(
+        lecture_name=lecture_name,
+        course_name=course_name,
+        lecture_date=lecture_date,
+        start_time=start_time,
+        end_time=end_time
+    )
+
+    db.add(lecture)
+    db.commit()
+    db.refresh(lecture)
+
+    return lecture
+
+
+def get_lecture_by_id(db, lecture_id):
+    return db.query(Lecture).filter(
+        Lecture.id == lecture_id
+    ).first()
+
+
+def get_all_lectures(db, active_only=False):
+    query = db.query(Lecture)
+
+    if active_only:
+        query = query.filter(Lecture.is_active == True)
+
+    return query.all()
+
+
+def update_lecture(db, lecture_id, **kwargs):
+    lecture = get_lecture_by_id(db, lecture_id)
+
+    if lecture is None:
+        raise ValueError("Lecture not found")
+
+    allowed_fields = {
+        "lecture_name",
+        "course_name",
+        "lecture_date",
+        "start_time",
+        "end_time",
+        "is_active"
+    }
+
+    for key, value in kwargs.items():
+        if key not in allowed_fields:
+            raise ValueError(f"Invalid lecture field: {key}")
+
+        setattr(lecture, key, value)
+
+    if lecture.start_time >= lecture.end_time:
+        raise ValueError("End time must be after start time")
+
+    db.commit()
+    db.refresh(lecture)
+
+    return lecture
+
+
+def delete_lecture(db, lecture_id):
+    lecture = get_lecture_by_id(db, lecture_id)
+
+    if lecture is None:
+        raise ValueError("Lecture not found")
+
+    if lecture.attendance_records or lecture.enrollments:
+        raise ValueError(
+            "Cannot delete lecture with attendance or enrollments. "
+            "Deactivate the lecture instead."
+        )
+
+    db.delete(lecture)
+    db.commit()
+
+    return True
+
+
+# ==========================================
+# LECTURE ENROLLMENT OPERATIONS
+# ==========================================
+
+def enroll_student(db, student_id, lecture_id):
+
+    # Check student
+    student = get_student_by_id(db, student_id)
+
+    if student is None:
+        raise ValueError("Student not found")
+
+    if not student.is_active:
+        raise ValueError("Student is inactive")
+
+    # Check lecture
+    lecture = get_lecture_by_id(db, lecture_id)
+
+    if lecture is None:
+        raise ValueError("Lecture not found")
+
+    if not lecture.is_active:
+        raise ValueError("Lecture is inactive")
+
+    # Check duplicate enrollment
+    existing = db.query(LectureEnrollment).filter(
+        LectureEnrollment.student_id == student_id,
+        LectureEnrollment.lecture_id == lecture_id
+    ).first()
+
+    if existing is not None:
+        return existing
+
+    enrollment = LectureEnrollment(
+        student_id=student_id,
+        lecture_id=lecture_id
+    )
+
+    try:
+        db.add(enrollment)
+        db.commit()
+        db.refresh(enrollment)
+
+        return enrollment
+
+    except IntegrityError:
+        db.rollback()
+
+        # Another request may have created the enrollment
+        existing = db.query(LectureEnrollment).filter(
+            LectureEnrollment.student_id == student_id,
+            LectureEnrollment.lecture_id == lecture_id
+        ).first()
+
+        if existing is not None:
+            return existing
+
+        raise ValueError("Could not enroll student")
+
+
+def get_lecture_enrollments(db, lecture_id):
+    return db.query(LectureEnrollment).filter(
+        LectureEnrollment.lecture_id == lecture_id
+    ).all()
+
+
+def get_student_enrollments(db, student_id):
+    return db.query(LectureEnrollment).filter(
+        LectureEnrollment.student_id == student_id
+    ).all()
+
+
+def remove_student_enrollment(db, student_id, lecture_id):
+    enrollment = db.query(LectureEnrollment).filter(
+        LectureEnrollment.student_id == student_id,
+        LectureEnrollment.lecture_id == lecture_id
+    ).first()
+
+    if enrollment is None:
+        raise ValueError("Enrollment not found")
+
+    # Do not remove enrollment after attendance has been recorded
+    attendance = db.query(Attendance).filter(
+        Attendance.student_id == student_id,
+        Attendance.lecture_id == lecture_id
+    ).first()
+
+    if attendance is not None:
+        raise ValueError(
+            "Cannot remove enrollment after attendance was recorded"
+        )
+
+    db.delete(enrollment)
+    db.commit()
+
+    return True
+
+
+# ==========================================
+# ATTENDANCE OPERATIONS
+# ==========================================
+
+def record_attendance(
+    db,
+    student_id,
+    lecture_id,
+    status="present"
+):
+    status = status.lower()
+
+    if status not in {"present", "absent"}:
+        raise ValueError("Invalid attendance status")
+
+    student = get_student_by_id(db, student_id)
+
+    if student is None:
+        raise ValueError("Student not found")
+
+    lecture = get_lecture_by_id(db, lecture_id)
+
+    if lecture is None:
+        raise ValueError("Lecture not found")
+
+    existing = get_attendance_by_student_and_lecture(
+        db,
+        student_id,
+        lecture_id
+    )
+
+    if existing is not None:
+        return existing
+
+    attendance = Attendance(
+        student_id=student_id,
+        lecture_id=lecture_id,
+        status=status,
+        check_in_time=(
+            datetime.now() if status == "present" else None
+        )
+    )
+
+    try:
+        db.add(attendance)
+        db.commit()
+        db.refresh(attendance)
+
+        return attendance
+
+    except IntegrityError:
+        db.rollback()
+
+        existing = get_attendance_by_student_and_lecture(
+            db,
+            student_id,
+            lecture_id
+        )
+
+        if existing is not None:
+            return existing
+
+        raise ValueError("Could not record attendance")
+
+
+def get_student_attendance(db, student_id):
+    return db.query(Attendance).filter(
+        Attendance.student_id == student_id
+    ).all()
+
+
+def get_lecture_attendance(db, lecture_id):
+    return db.query(Attendance).filter(
+        Attendance.lecture_id == lecture_id
+    ).all()
+
+
+def get_attendance_by_student_and_lecture(
+    db,
+    student_id,
+    lecture_id
+):
+    return db.query(Attendance).filter(
+        Attendance.student_id == student_id,
+        Attendance.lecture_id == lecture_id
+    ).first()
+
+
+def update_attendance(db, attendance_id, status):
+    status = status.lower()
+
+    if status not in {"present", "absent"}:
+        raise ValueError("Invalid attendance status")
+
+    attendance = db.query(Attendance).filter(
+        Attendance.id == attendance_id
+    ).first()
+
+    if attendance is None:
+        raise ValueError("Attendance record not found")
+
+    attendance.status = status
+
+    if status == "present" and attendance.check_in_time is None:
+        attendance.check_in_time = datetime.now()
+
+    if status == "absent":
+        attendance.check_in_time = None
+
+    db.commit()
+    db.refresh(attendance)
+
+    return attendance
+
+
+def finalize_lecture_attendance(db, lecture_id):
+
+    lecture = get_lecture_by_id(db, lecture_id)
+
+    if lecture is None:
+        raise ValueError("Lecture not found")
+
+    # Get only enrolled students
+    enrollments = get_lecture_enrollments(db, lecture_id)
+
+    added_absentees = 0
+
+    for enrollment in enrollments:
+
+        student = get_student_by_id(
+            db,
+            enrollment.student_id
+        )
+
+        if student is None or not student.is_active:
+            continue
+
+        existing = get_attendance_by_student_and_lecture(
+            db,
+            student.id,
+            lecture_id
+        )
+
+        if existing is None:
+            attendance = Attendance(
+                student_id=student.id,
+                lecture_id=lecture_id,
+                status="absent",
+                check_in_time=None
+            )
+
+            db.add(attendance)
+            added_absentees += 1
+
+    if added_absentees > 0:
+        db.commit()
+
+    return added_absentees
