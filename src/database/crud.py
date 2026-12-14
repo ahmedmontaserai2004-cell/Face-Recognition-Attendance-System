@@ -204,12 +204,31 @@ def get_student_embeddings(db, student_id):
     ]
 
 
-def get_all_face_embeddings(db):
-    records = db.query(FaceEmbedding).join(
-        Student
-    ).filter(
-        Student.is_active == True
-    ).all()
+# def get_all_face_embeddings(db):
+#     records = db.query(FaceEmbedding).join(
+#         Student
+#     ).filter(
+#         Student.is_active == True
+#     ).all()
+
+#     return [
+#         {
+#             "student_id": record.student_id,
+#             "embedding_id": record.id,
+#             "embedding": embedding_manager.deserialize(
+#                 record.embedding
+#             )
+#         }
+#         for record in records
+#     ]
+
+def get_all_face_embeddings(db, active_only=True):
+    query = db.query(FaceEmbedding).join(Student)
+
+    if active_only:
+        query = query.filter(Student.is_active == True)
+
+    records = query.all()
 
     return [
         {

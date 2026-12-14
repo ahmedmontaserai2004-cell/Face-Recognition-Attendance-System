@@ -15,12 +15,11 @@ from fastapi import (
 )
 
 from pydantic import BaseModel, Field
+from sqlalchemy import func, case
 
 from src.database.database import SessionLocal
 from src.database import crud
 from src.application import AttendanceApplication
-
-from sqlalchemy import func, case
 
 from src.database.models import (
     Student,
@@ -28,6 +27,7 @@ from src.database.models import (
     Attendance,
     LectureEnrollment
 )
+
 
 # =====================================================
 # 1. APPLICATION INITIALIZATION
@@ -140,6 +140,7 @@ def serialize_attendance(attendance):
 # =====================================================
 
 async def decode_uploaded_image(file: UploadFile):
+
     if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(
             status_code=400,
@@ -173,7 +174,12 @@ async def decode_uploaded_image(file: UploadFile):
     return image
 
 
+# =====================================================
+# 6. REGISTRATION ERROR HANDLER
+# =====================================================
+
 def raise_registration_error(result):
+
     status = result.get("status")
 
     if status == "not_found":
@@ -188,15 +194,32 @@ def raise_registration_error(result):
             detail=result.get("message", "Student is inactive.")
         )
 
+    if status == "duplicate_face":
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": result.get(
+                    "message",
+                    "This face is already registered."
+                ),
+                "existing_student_id": result.get("existing_student_id"),
+                "existing_embedding_id": result.get("existing_embedding_id"),
+                "similarity": result.get("similarity")
+            }
+        )
+
     if status in ["no_face", "multiple_faces", "error"]:
         raise HTTPException(
             status_code=400,
-            detail=result.get("message", "Face registration failed.")
+            detail=result.get(
+                "message",
+                "Face registration failed."
+            )
         )
 
 
 # =====================================================
-# 6. ROOT AND HEALTH
+# 7. ROOT AND HEALTH
 # =====================================================
 
 @app.get("/")
@@ -216,7 +239,7 @@ def health_check():
 
 
 # =====================================================
-# 7. STUDENT ENDPOINTS
+# 8. STUDENT ENDPOINTS
 # =====================================================
 
 @app.post("/students", status_code=201, tags=["Students"])
@@ -281,10 +304,6 @@ def get_student(
         "student": serialize_student(student)
     }
 
-
-# -----------------------------------------------------
-# DELETE STUDENT
-# -----------------------------------------------------
 
 @app.delete("/students/{student_id}", tags=["Students"])
 def delete_student(
@@ -400,7 +419,7 @@ def activate_student(
 
 
 # =====================================================
-# 8. REGISTER STUDENT WITH MULTIPLE FACE IMAGES
+# 9. FACE REGISTRATION
 # =====================================================
 
 @app.post(
@@ -456,6 +475,7 @@ async def register_student_with_faces(
 
     except ValueError as error:
         db.rollback()
+
         raise HTTPException(
             status_code=400,
             detail=str(error)
@@ -465,10 +485,6 @@ async def register_student_with_faces(
         db.rollback()
         raise
 
-
-# =====================================================
-# 9. REGISTER MULTIPLE FACES FOR EXISTING STUDENT
-# =====================================================
 
 @app.post(
     "/students/{student_id}/faces",
@@ -502,8 +518,6 @@ async def register_student_faces(
 
     return result
 
-
-# Backward-compatible single-image endpoint
 
 @app.post(
     "/students/{student_id}/face",
@@ -587,10 +601,7 @@ def get_lecture(
     lecture_id: int,
     db=Depends(get_db)
 ):
-    lecture = crud.get_lecture_by_id(
-        db,
-        lecture_id
-    )
+    lecture = crud.get_lecture_by_id(db, lecture_id)
 
     if lecture is None:
         raise HTTPException(
@@ -603,10 +614,6 @@ def get_lecture(
         "lecture": serialize_lecture(lecture)
     }
 
-
-# -----------------------------------------------------
-# DELETE LECTURE
-# -----------------------------------------------------
 
 @app.delete("/lectures/{lecture_id}", tags=["Lectures"])
 def delete_lecture(
@@ -827,6 +834,35 @@ async def recognize_and_mark_attendance(
         lecture_id=lecture_id
     )
 
+    status = attendance_result.get("status")
+
+    error_status_codes = {
+        "lecture_not_started": 400,
+        "lecture_ended": 400,
+        "lecture_inactive": 400,
+        "lecture_not_found": 404,
+        "not_enrolled": 403,
+        "already_recorded": 409,
+        "student_not_active": 400,
+        "invalid_student": 400,
+        "recognition_failed": 400
+    }
+
+    if status in error_status_codes:
+        raise HTTPException(
+            status_code=error_status_codes[status],
+            detail=attendance_result["message"]
+        )
+
+    if status != "present":
+        raise HTTPException(
+            status_code=400,
+            detail=attendance_result.get(
+                "message",
+                "Attendance could not be recorded."
+            )
+        )
+
     return {
         "recognition": recognition_result,
         "attendance": attendance_result
@@ -910,23 +946,37 @@ def finalize_lecture_attendance(
         lecture_id
     )
 
-    if result["status"] == "lecture_not_found":
+    status = result.get("status")
+
+    if status == "lecture_not_found":
         raise HTTPException(
             status_code=404,
-            detail="Lecture not found."
+            detail=result["message"]
         )
 
-    if result["status"] == "lecture_inactive":
+    if status in [
+        "lecture_already_closed",
+        "lecture_not_finished"
+    ]:
         raise HTTPException(
             status_code=400,
-            detail="Lecture is already inactive."
+            detail=result["message"]
+        )
+
+    if status != "finalized":
+        raise HTTPException(
+            status_code=400,
+            detail=result.get(
+                "message",
+                "Could not finalize lecture."
+            )
         )
 
     return result
 
 
 # =====================================================
-# 13. ATTENDANCE REPORT ENDPOINTS
+# 13. REPORT ENDPOINTS
 # =====================================================
 
 @app.get(
@@ -991,8 +1041,9 @@ def get_student_summary(
             detail=str(error)
         )
 
+
 # =====================================================
-# 13. DASHBOARD SUMMARY ENDPOINT
+# 14. DASHBOARD SUMMARY
 # =====================================================
 
 @app.get(
@@ -1002,10 +1053,6 @@ def get_student_summary(
 def get_dashboard_summary(
     db=Depends(get_db)
 ):
-
-    # ======================================
-    # STUDENT STATISTICS
-    # ======================================
 
     total_students = db.query(
         func.count(Student.id)
@@ -1017,10 +1064,6 @@ def get_dashboard_summary(
         Student.is_active.is_(True)
     ).scalar() or 0
 
-    # ======================================
-    # LECTURE STATISTICS
-    # ======================================
-
     total_lectures = db.query(
         func.count(Lecture.id)
     ).scalar() or 0
@@ -1031,18 +1074,9 @@ def get_dashboard_summary(
         Lecture.is_active.is_(True)
     ).scalar() or 0
 
-    # ======================================
-    # ENROLLMENT STATISTICS
-    # ======================================
-
     total_enrollments = db.query(
         func.count(LectureEnrollment.id)
     ).scalar() or 0
-
-    # ======================================
-    # ATTENDANCE STATISTICS
-    # Only enrolled students are included.
-    # ======================================
 
     attendance_stats = db.query(
 
@@ -1063,9 +1097,7 @@ def get_dashboard_summary(
         func.sum(
             case(
                 (
-                    Attendance.status.in_(
-                        ["present", "absent"]
-                    ),
+                    Attendance.status.in_(["present", "absent"]),
                     0
                 ),
                 else_=1
@@ -1087,25 +1119,13 @@ def get_dashboard_summary(
     absent = int(attendance_stats.absent or 0)
     pending = int(attendance_stats.pending or 0)
 
-    # ======================================
-    # ATTENDANCE PERCENTAGE
-    # ======================================
-
     recorded_lectures = present + absent
 
-    if recorded_lectures > 0:
-
-        attendance_percentage = (
-            present / recorded_lectures
-        ) * 100
-
-    else:
-
-        attendance_percentage = 0.0
-
-    # ======================================
-    # RECENT LECTURES
-    # ======================================
+    attendance_percentage = (
+        (present / recorded_lectures) * 100
+        if recorded_lectures > 0
+        else 0.0
+    )
 
     recent_lectures = db.query(
         Lecture
@@ -1115,37 +1135,26 @@ def get_dashboard_summary(
     ).limit(5).all()
 
     return {
-
         "status": "success",
-
         "statistics": {
-
             "total_students": total_students,
             "active_students": active_students,
-
             "total_lectures": total_lectures,
             "active_lectures": active_lectures,
-
             "total_enrollments": total_enrollments,
-
             "present": present,
             "absent": absent,
             "pending": pending,
-
             "recorded_lectures": recorded_lectures,
-
             "attendance_percentage": round(
                 attendance_percentage,
                 2
             )
-
         },
-
         "recent_lectures": [
             serialize_lecture(lecture)
             for lecture in recent_lectures
         ]
-
     }
 
 
@@ -1153,5 +1162,4 @@ def get_dashboard_summary(
 # RUN SERVER
 # =====================================================
 
-# .venv\Scripts\activate
 # python -m uvicorn src.api.main:app --reload

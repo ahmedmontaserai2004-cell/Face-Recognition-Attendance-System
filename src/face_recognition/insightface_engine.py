@@ -1,56 +1,6 @@
 
-# import cv2
-# import numpy as np
-# from insightface.app import FaceAnalysis
-
-
-# class InsightFaceEngine:
-
-#     def __init__(
-#         self,
-#         model_name="buffalo_l",
-#         providers=None,
-#         det_size=(640, 640)
-#     ):
-#         if providers is None:
-#             providers = ["CPUExecutionProvider"]
-
-#         self.app = FaceAnalysis(
-#             name=model_name,
-#             providers=providers
-#         )
-
-#         self.app.prepare(
-#             ctx_id=0,
-#             det_size=det_size
-#         )
-
-#     def get_faces(self, image):
-#         if image is None:
-#             raise ValueError("Input image is empty")
-
-#         faces = self.app.get(image)
-#         return faces
-
-#     def get_embeddings(self, image):
-#         faces = self.get_faces(image)
-
-#         embeddings = []
-
-#         for face in faces:
-#             embedding = face.normed_embedding
-
-#             if embedding is None:
-#                 embedding = face.embedding
-#                 embedding = embedding / np.linalg.norm(embedding)
-
-#             embeddings.append(embedding.astype(np.float32))
-
-#         return embeddings
-
 import cv2
 import numpy as np
-
 from insightface.app import FaceAnalysis
 
 

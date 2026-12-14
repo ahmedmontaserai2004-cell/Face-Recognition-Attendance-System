@@ -1,4 +1,6 @@
 
+from datetime import datetime
+
 from src.database.crud import (
     get_student_by_id,
     get_lecture_by_id,
@@ -13,12 +15,47 @@ from src.database.models import LectureEnrollment
 class AttendanceService:
 
     # ==========================================
-    # MARK STUDENT AS PRESENT
+    # CHECK LECTURE SCHEDULE
+    # ==========================================
+
+    def check_lecture_time(self, lecture):
+
+        now = datetime.now()
+
+        start_datetime = datetime.combine(
+            lecture.lecture_date,
+            lecture.start_time
+        )
+
+        end_datetime = datetime.combine(
+            lecture.lecture_date,
+            lecture.end_time
+        )
+
+        if now < start_datetime:
+            return {
+                "status": "lecture_not_started",
+                "message": "Lecture has not started yet."
+            }
+
+        if now >= end_datetime:
+            return {
+                "status": "lecture_ended",
+                "message": "Lecture time has ended."
+            }
+
+        return {
+            "status": "valid",
+            "message": "Lecture is currently running."
+        }
+
+    # ==========================================
+    # MARK STUDENT PRESENT
     # ==========================================
 
     def mark_present(self, db, recognition_result, lecture_id):
 
-        # 1. Check recognition result
+        # 1. Check recognition
         if recognition_result.get("status") != "recognized":
             return {
                 "status": "recognition_failed",
@@ -62,7 +99,17 @@ class AttendanceService:
                 "attendance": None
             }
 
-        # 4. Check student enrollment
+        # 4. Check lecture schedule
+        time_result = self.check_lecture_time(lecture)
+
+        if time_result["status"] != "valid":
+            return {
+                "status": time_result["status"],
+                "message": time_result["message"],
+                "attendance": None
+            }
+
+        # 5. Check enrollment
         enrollment = db.query(LectureEnrollment).filter(
             LectureEnrollment.student_id == student_id,
             LectureEnrollment.lecture_id == lecture_id
@@ -75,7 +122,7 @@ class AttendanceService:
                 "attendance": None
             }
 
-        # 5. Check duplicate attendance
+        # 6. Prevent duplicate attendance
         existing_record = get_attendance_by_student_and_lecture(
             db,
             student_id,
@@ -89,7 +136,7 @@ class AttendanceService:
                 "attendance": existing_record
             }
 
-        # 6. Record attendance
+        # 7. Record attendance
         attendance = record_attendance(
             db,
             student_id=student_id,
@@ -126,14 +173,30 @@ class AttendanceService:
                 "absent_count": 0
             }
 
-        # 2. Mark enrolled students without attendance as absent
+        # 2. Check lecture end time
+        now = datetime.now()
+
+        end_datetime = datetime.combine(
+            lecture.lecture_date,
+            lecture.end_time
+        )
+
+        if now < end_datetime:
+            return {
+                "status": "lecture_not_finished",
+                "message": "Cannot close lecture before its scheduled end time.",
+                "absent_count": 0
+            }
+
+        # 3. Mark enrolled students without attendance as absent
         absent_count = finalize_lecture_attendance(
             db,
             lecture_id
         )
 
-        # 3. Close lecture
+        # 4. Close lecture
         lecture.is_active = False
+
         db.commit()
 
         return {

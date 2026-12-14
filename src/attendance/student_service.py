@@ -3,16 +3,26 @@ from src.database.crud import (
     create_student,
     get_student_by_id,
     update_student,
-    create_face_embedding
+    create_face_embedding,
+    get_all_face_embeddings
 )
 
 from src.face_recognition.insightface_engine import InsightFaceEngine
+from src.face_recognition.face_matcher import FaceMatcher
 
 
 class StudentService:
 
-    def __init__(self, face_engine=None):
+    def __init__(
+        self,
+        face_engine=None,
+        duplicate_threshold=0.60
+    ):
         self.face_engine = face_engine or InsightFaceEngine()
+        self.matcher = FaceMatcher()
+
+        # Keep duplicate detection disabled until threshold calibration.
+        self.duplicate_threshold = duplicate_threshold
 
     # ==========================================
     # INTERNAL HELPERS
@@ -51,6 +61,52 @@ class StudentService:
             embeddings.append(detected_embeddings[0])
 
         return embeddings
+
+    def _find_duplicate_face(
+        self,
+        db,
+        embeddings,
+        exclude_student_id=None
+    ):
+        """
+        Compare new embeddings against all registered students.
+
+        If exclude_student_id is provided, embeddings belonging
+        to that student will be ignored.
+
+        Returns duplicate information or None.
+        """
+
+        # Duplicate checking stays disabled until calibration.
+        if self.duplicate_threshold is None:
+            return None
+
+        registered_embeddings = get_all_face_embeddings(
+            db,
+            active_only=False
+        )
+
+        for candidate_embedding in embeddings:
+
+            for record in registered_embeddings:
+
+                # Allow adding new photos to the same student.
+                if record["student_id"] == exclude_student_id:
+                    continue
+
+                similarity = self.matcher.compare(
+                    candidate_embedding,
+                    record["embedding"]
+                )
+
+                if similarity >= self.duplicate_threshold:
+                    return {
+                        "student_id": record["student_id"],
+                        "embedding_id": record["embedding_id"],
+                        "similarity": similarity
+                    }
+
+        return None
 
     # ==========================================
     # STUDENT OPERATIONS
@@ -205,9 +261,26 @@ class StudentService:
             }
 
         try:
-            # Extract all embeddings before database changes
+            # Step 1: Extract all embeddings.
             embeddings = self._extract_embeddings_from_images(images)
 
+            # Step 2: Check whether any face belongs to another student.
+            duplicate = self._find_duplicate_face(
+                db=db,
+                embeddings=embeddings,
+                exclude_student_id=student_id
+            )
+
+            if duplicate is not None:
+                return {
+                    "status": "duplicate_face",
+                    "message": "This face is already registered to another student",
+                    "existing_student_id": duplicate["student_id"],
+                    "existing_embedding_id": duplicate["embedding_id"],
+                    "similarity": duplicate["similarity"]
+                }
+
+            # Step 3: Save all embeddings without committing individually.
             embedding_records = []
 
             for embedding in embeddings:
@@ -220,7 +293,7 @@ class StudentService:
 
                 embedding_records.append(record)
 
-            # Commit all embeddings together
+            # Step 4: Commit all embeddings together.
             db.commit()
 
             for record in embedding_records:
@@ -269,13 +342,11 @@ class StudentService:
 
     def register_face(self, db, student_id, image):
 
-        result = self.register_faces(
+        return self.register_faces(
             db=db,
             student_id=student_id,
             images=[image]
         )
-
-        return result
 
     # ==========================================
     # CREATE STUDENT + REGISTER MULTIPLE FACES
@@ -293,11 +364,25 @@ class StudentService:
     ):
 
         try:
-            # Step 1: Extract embeddings from all images
-            # before creating the student in the database.
+            # Step 1: Extract all embeddings before database changes.
             embeddings = self._extract_embeddings_from_images(images)
 
-            # Step 2: Create student without committing
+            # Step 2: Check against all existing students.
+            duplicate = self._find_duplicate_face(
+                db=db,
+                embeddings=embeddings
+            )
+
+            if duplicate is not None:
+                return {
+                    "status": "duplicate_face",
+                    "message": "This face is already registered to another student",
+                    "existing_student_id": duplicate["student_id"],
+                    "existing_embedding_id": duplicate["embedding_id"],
+                    "similarity": duplicate["similarity"]
+                }
+
+            # Step 3: Create student without committing.
             student = create_student(
                 db=db,
                 student_code=student_code,
@@ -308,7 +393,7 @@ class StudentService:
                 commit=False
             )
 
-            # Step 3: Save all embeddings without committing
+            # Step 4: Save all embeddings without committing.
             embedding_records = []
 
             for embedding in embeddings:
@@ -321,7 +406,7 @@ class StudentService:
 
                 embedding_records.append(record)
 
-            # Step 4: Commit student and all embeddings together
+            # Step 5: Commit student and embeddings together.
             db.commit()
 
             db.refresh(student)

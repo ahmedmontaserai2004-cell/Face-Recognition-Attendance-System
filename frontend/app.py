@@ -13,6 +13,7 @@ from frontend.views.enrollment import render_enrollment
 from frontend.views.database_management import render_database_management
 from frontend.views.live_attendance import render_live_attendance
 from frontend.views.reports import render_reports
+from frontend.views.svm_model_testing import render_svm_model_testing
 
 # ==========================================
 # PAGE CONFIGURATION
@@ -78,6 +79,9 @@ elif selected_page == "Live Attendance":
     render_live_attendance()
 elif selected_page == "Reports":
     render_reports()
+
+elif selected_page == "SVM Model Testing":
+    render_svm_model_testing()    
 else:
 
     page_info = {
@@ -115,3 +119,4 @@ else:
     else:
 
         st.error("Page not found.")
+# python -m streamlit run frontend/app.py

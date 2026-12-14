@@ -5,23 +5,19 @@ from frontend.config.settings import API_BASE_URL, API_TIMEOUT
 
 
 class APIError(Exception):
-    """Custom exception for API errors."""
-    pass
+    def __init__(self, message, status_code=None, detail=None):
+        super().__init__(message)
+        self.status_code = status_code
+        self.detail = detail
 
 
 def api_request(method, endpoint, **kwargs):
-    """Send an HTTP request to the FastAPI backend."""
-
     url = f"{API_BASE_URL.rstrip('/')}/{endpoint.lstrip('/')}"
 
     try:
         response = requests.request(
-            method=method,
-            url=url,
-            timeout=API_TIMEOUT,
-            **kwargs
+            method, url, timeout=API_TIMEOUT, **kwargs
         )
-
         response.raise_for_status()
 
         if not response.content:
@@ -33,22 +29,28 @@ def api_request(method, endpoint, **kwargs):
             return {"message": response.text}
 
     except requests.exceptions.ConnectionError:
-        raise APIError(
-            "Cannot connect to the backend. "
-            "Make sure FastAPI is running."
-        )
+        raise APIError("Cannot connect to the backend. Make sure FastAPI is running.")
 
     except requests.exceptions.Timeout:
         raise APIError("The backend request timed out.")
 
     except requests.exceptions.HTTPError:
         try:
-            error_data = response.json()
+            data = response.json()
         except ValueError:
-            error_data = response.text
+            data = {"message": response.text}
+
+        detail = data.get("detail", data)
+        message = (
+            detail.get("message", "API request failed.")
+            if isinstance(detail, dict)
+            else str(detail)
+        )
 
         raise APIError(
-            f"API Error ({response.status_code}): {error_data}"
+            message,
+            status_code=response.status_code,
+            detail=detail
         )
 
     except requests.exceptions.RequestException as error:
@@ -60,22 +62,11 @@ def api_get(endpoint, params=None):
 
 
 def api_post(endpoint, json=None, data=None, files=None):
-    return api_request(
-        "POST",
-        endpoint,
-        json=json,
-        data=data,
-        files=files
-    )
+    return api_request("POST", endpoint, json=json, data=data, files=files)
 
 
 def api_put(endpoint, json=None, data=None):
-    return api_request(
-        "PUT",
-        endpoint,
-        json=json,
-        data=data
-    )
+    return api_request("PUT", endpoint, json=json, data=data)
 
 
 def api_delete(endpoint):
@@ -84,8 +75,6 @@ def api_delete(endpoint):
 
 def check_api_connection():
     try:
-        result = api_get("/health")
-        return True, result
-
+        return True, api_get("/health")
     except APIError as error:
         return False, str(error)

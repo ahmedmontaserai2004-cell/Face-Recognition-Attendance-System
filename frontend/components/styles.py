@@ -5,299 +5,135 @@ import streamlit as st
 
 
 def load_styles():
-
-    # =====================================
-    # BACKGROUND
-    # =====================================
-
-    image_path = (
-        Path(__file__).resolve().parents[1]
-        / "assets"
-        / "ai_background.png"
+    path = Path(__file__).resolve().parents[1] / "assets" / "Futuristic Face Recognition Interface.png"
+    bg = (
+        f'background:linear-gradient(rgba(5,12,28,.72),rgba(5,12,28,.82)),'
+        f'url("data:image/png;base64,{base64.b64encode(path.read_bytes()).decode()}") center/cover fixed;'
+        if path.exists() else
+        "background:linear-gradient(135deg,#071326,#10264A,#09172D);"
     )
 
-    if image_path.exists():
-
-        encoded_image = base64.b64encode(
-            image_path.read_bytes()
-        ).decode("utf-8")
-
-        background = f"""
-            background-image:
-                linear-gradient(
-                    rgba(5, 12, 28, 0.88),
-                    rgba(5, 12, 28, 0.92)
-                ),
-                url("data:image/png;base64,{encoded_image}");
-
-            background-size: cover;
-            background-position: center;
-            background-repeat: no-repeat;
-            background-attachment: fixed;
-        """
-
-    else:
-
-        background = """
-            background: linear-gradient(
-                135deg,
-                #071326,
-                #10264A,
-                #0B1930
-            );
-        """
-
-    # =====================================
-    # GLOBAL THEME
-    # =====================================
-
-    st.markdown(
-        f"""
-        <style>
-
-        /* MAIN APPLICATION */
-
-        .stApp {{
-            {background}
-            color: #F1F5F9 !important;
-        }}
-
-        [data-testid="stMain"] {{
-            background: transparent !important;
-        }}
-
-        .block-container {{
-            padding-top: 2rem;
-            padding-bottom: 3rem;
-            max-width: 1450px;
-        }}
-
-
-        /* GLOBAL TEXT */
-
-        [data-testid="stMain"] {{
-            color: #E2E8F0 !important;
-        }}
-
-        [data-testid="stMain"] p,
-        [data-testid="stMain"] label,
-        [data-testid="stMain"] li,
-        [data-testid="stMain"] small,
-        [data-testid="stMain"] .stCaption,
-        [data-testid="stMain"] [data-testid="stWidgetLabel"],
-        [data-testid="stMain"] [data-testid="stWidgetLabel"] *,
-        [data-testid="stMain"] [data-testid="stMarkdownContainer"] p {{
-            color: #E2E8F0 !important;
-        }}
-
-        [data-testid="stMain"] h1,
-        [data-testid="stMain"] h2,
-        [data-testid="stMain"] h3,
-        [data-testid="stMain"] h4,
-        [data-testid="stMain"] h5,
-        [data-testid="stMain"] h6 {{
-            color: #FFFFFF !important;
-            font-weight: 700 !important;
-        }}
-
-
-        /* SIDEBAR */
-
-        [data-testid="stSidebar"] {{
-            background: rgba(5, 14, 34, 0.98) !important;
-            border-right: 1px solid rgba(96, 165, 250, 0.25);
-        }}
-
-        [data-testid="stSidebar"] p,
-        [data-testid="stSidebar"] span,
-        [data-testid="stSidebar"] label,
-        [data-testid="stSidebar"] a {{
-            color: #E2E8F0 !important;
-        }}
-
-
-        /* BUTTONS */
-
-        .stButton > button,
-        .stDownloadButton > button {{
-            background: linear-gradient(
-                135deg,
-                #2563EB,
-                #1D4ED8
-            ) !important;
-
-            color: #FFFFFF !important;
-            border: 1px solid rgba(96, 165, 250, 0.3) !important;
-            border-radius: 9px !important;
-            font-weight: 600 !important;
-            transition: 0.2s ease;
-        }}
-
-        .stButton > button *,
-        .stDownloadButton > button * {{
-            color: #FFFFFF !important;
-        }}
-
-        .stButton > button:hover,
-        .stDownloadButton > button:hover {{
-            background: #1E40AF !important;
-            border-color: #60A5FA !important;
-        }}
-
-
-        /* INPUTS */
-
-        .stTextInput input,
-        .stNumberInput input,
-        .stDateInput input,
-        .stTimeInput input,
-        .stTextArea textarea {{
-            background: #F8FAFC !important;
-            color: #111827 !important;
-            border: 1px solid #CBD5E1 !important;
-            border-radius: 9px !important;
-        }}
-
-        .stTextInput input::placeholder,
-        .stTextArea textarea::placeholder {{
-            color: #64748B !important;
-        }}
-
-
-        /* SELECTBOX */
-
-        [data-baseweb="select"] > div {{
-            background: #F8FAFC !important;
-            color: #111827 !important;
-        }}
-
-        [data-baseweb="select"] * {{
-            color: #111827 !important;
-        }}
-
-        [data-baseweb="popover"],
-        [data-baseweb="menu"] {{
-            background: #FFFFFF !important;
-        }}
-
-        [data-baseweb="popover"] *,
-        [data-baseweb="menu"] * {{
-            color: #111827 !important;
-        }}
-
-
-        /* TABS - ALL PAGES */
-
-        [data-testid="stTabs"] button[role="tab"],
-        [data-testid="stTabs"] button[data-baseweb="tab"] {{
-            color: #CBD5E1 !important;
-            opacity: 1 !important;
-            font-weight: 600 !important;
-        }}
-
-        [data-testid="stTabs"] button[role="tab"] *,
-        [data-testid="stTabs"] button[data-baseweb="tab"] * {{
-            color: #CBD5E1 !important;
-            opacity: 1 !important;
-        }}
-
-        [data-testid="stTabs"] button[aria-selected="true"],
-        [data-testid="stTabs"] button[aria-selected="true"] * {{
-            color: #FFFFFF !important;
-            font-weight: 700 !important;
-        }}
-
-        [data-testid="stTabs"] button[role="tab"]:hover,
-        [data-testid="stTabs"] button[role="tab"]:hover * {{
-            color: #60A5FA !important;
-        }}
-
-
-        /* METRICS */
-
-        [data-testid="stMetric"] {{
-            background: rgba(10, 25, 50, 0.94) !important;
-            border: 1px solid rgba(96, 165, 250, 0.25);
-            border-radius: 14px;
-            padding: 18px;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
-        }}
-
-        [data-testid="stMetric"] * {{
-            color: #FFFFFF !important;
-        }}
-
-
-        /* DATAFRAME */
-
-        [data-testid="stDataFrame"],
-        [data-testid="stTable"] {{
-            border: 1px solid rgba(148, 163, 184, 0.3);
-            border-radius: 10px;
-            overflow: hidden;
-        }}
-
-
-        /* EXPANDERS */
-
-        [data-testid="stExpander"] {{
-            background: rgba(15, 35, 68, 0.75) !important;
-            border: 1px solid rgba(148, 163, 184, 0.3);
-            border-radius: 10px;
-        }}
-
-        [data-testid="stExpander"] summary,
-        [data-testid="stExpander"] summary * {{
-            color: #F1F5F9 !important;
-        }}
-
-
-        /* CHECKBOX & RADIO */
-
-        [data-testid="stCheckbox"] label,
-        [data-testid="stCheckbox"] label *,
-        [data-testid="stRadio"] label,
-        [data-testid="stRadio"] label * {{
-            color: #E2E8F0 !important;
-        }}
-
-
-        /* ALERTS */
-
-        [data-testid="stAlert"] {{
-            border-radius: 10px;
-        }}
-
-
-        /* FILE UPLOADER */
-
-        [data-testid="stFileUploader"] {{
-            background: rgba(15, 35, 68, 0.65);
-            border: 1px dashed rgba(96, 165, 250, 0.4);
-            border-radius: 12px;
-            padding: 10px;
-        }}
-
-        [data-testid="stFileUploader"] * {{
-            color: #E2E8F0 !important;
-        }}
-
-
-        /* PROGRESS */
-
-        [data-testid="stProgress"] {{
-            background: rgba(148, 163, 184, 0.2);
-            border-radius: 10px;
-        }}
-
-
-        /* DIVIDERS */
-
-        hr {{
-            border-color: rgba(148, 163, 184, 0.3);
-        }}
-
-        </style>
-        """,
-        unsafe_allow_html=True
-    )
+    st.markdown(f"""
+    <style>
+    /* Background */
+    .stApp {{ {bg} color:#F1F5F9; }}
+    [data-testid="stMain"] {{ background:transparent; }}
+    .block-container {{ max-width:1450px; padding:2rem 1.5rem 3rem; }}
+
+    /* Text */
+    h1,h2,h3,h4,h5,h6 {{ color:#FFFFFF !important; }}
+    [data-testid="stMain"] p,
+    [data-testid="stMain"] label,
+    [data-testid="stMain"] li,
+    [data-testid="stMarkdownContainer"] *,
+    [data-testid="stWidgetLabel"] *,
+    [data-testid="stCaptionContainer"] * {{
+        color:#F1F5F9 !important;
+        opacity:1 !important;
+    }}
+
+    /* Sidebar */
+    [data-testid="stSidebar"] {{
+        background:#071326 !important;
+        border-right:1px solid #385477;
+    }}
+    [data-testid="stSidebar"] * {{ color:#F1F5F9 !important; }}
+    [data-testid="stHeader"] {{ background:#071326 !important; }}
+
+    /* Alerts - single border */
+    [data-testid="stAlert"] {{
+        background:#102744 !important;
+        background-color:#102744 !important;
+        border:1px solid #398DEB !important;
+        border-radius:10px !important;
+        box-shadow:none !important;
+        padding:12px 16px !important;
+    }}
+    [data-testid="stAlert"] > div,
+    [data-testid="stAlert"] [data-testid="stMarkdownContainer"],
+    [data-testid="stAlert"] [role="alert"] {{
+        background:transparent !important;
+        border:none !important;
+        box-shadow:none !important;
+    }}
+    [data-testid="stAlert"] *,
+    [data-testid="stAlert"] p,
+    [data-testid="stAlert"] span {{
+        color:#FFFFFF !important;
+        -webkit-text-fill-color:#FFFFFF !important;
+        opacity:1 !important;
+    }}
+
+    /* Cards and expanders */
+    [data-testid="stVerticalBlockBorderWrapper"],
+    [data-testid="stMetric"],
+    [data-testid="stExpander"] {{
+        background:rgba(10,27,53,.97) !important;
+        border:1px solid #385477 !important;
+        border-radius:12px !important;
+    }}
+    [data-testid="stExpander"] summary * {{ color:#FFFFFF !important; }}
+    [data-testid="stMetric"] * {{ color:#FFFFFF !important; }}
+    [data-testid="stMetricValue"] {{ color:#67DDF2 !important; }}
+
+    /* Selectbox */
+    [data-baseweb="select"] > div {{
+        background:#FFFFFF !important;
+        border:1px solid #A8B8CC !important;
+    }}
+    [data-baseweb="select"] *,
+    [data-baseweb="select"] input {{
+        color:#101828 !important;
+        -webkit-text-fill-color:#101828 !important;
+        opacity:1 !important;
+    }}
+    [data-baseweb="popover"],
+    [data-baseweb="menu"] {{ background:#FFFFFF !important; }}
+    [data-baseweb="popover"] *,
+    [data-baseweb="menu"] * {{
+        color:#101828 !important;
+        -webkit-text-fill-color:#101828 !important;
+    }}
+
+    /* Inputs */
+    .stTextInput input,.stNumberInput input,
+    .stDateInput input,.stTimeInput input,
+    .stTextArea textarea {{
+        background:#FFFFFF !important;
+        color:#101828 !important;
+        -webkit-text-fill-color:#101828 !important;
+        border:1px solid #A8B8CC !important;
+        border-radius:8px !important;
+    }}
+    input::placeholder,textarea::placeholder {{ color:#667085 !important; }}
+
+    /* Buttons */
+    .stButton button,.stDownloadButton button {{
+        background:linear-gradient(135deg,#087EBA,#155EEF) !important;
+        border:1px solid #398DEB !important;
+        border-radius:9px !important;
+    }}
+    .stButton button *,
+    .stDownloadButton button * {{
+        color:#FFFFFF !important;
+        -webkit-text-fill-color:#FFFFFF !important;
+    }}
+
+    /* Tabs and widgets */
+    [data-testid="stTabs"] button {{ color:#FFFFFF !important; }}
+    [data-testid="stTabs"] button[aria-selected="true"] {{ color:#67DDF2 !important; }}
+    [data-testid="stRadio"] *,
+    [data-testid="stCheckbox"] * {{ color:#F1F5F9 !important; }}
+    [data-testid="stFileUploader"] {{
+        background:rgba(13,32,60,.9) !important;
+        border:1px dashed #398DEB !important;
+    }}
+    [data-testid="stFileUploader"] * {{ color:#F1F5F9 !important; }}
+
+    /* Tables and progress */
+    [data-testid="stDataFrame"],
+    [data-testid="stTable"] {{ border:1px solid #385477 !important; }}
+    [data-testid="stProgress"] > div > div {{ background:#22C5D9 !important; }}
+    hr {{ border-color:#385477 !important; }}
+    </style>
+    """, unsafe_allow_html=True)
