@@ -3,6 +3,7 @@
 .venv/
 venv/
 env/
+.venv-*/
 
 # Python
 __pycache__/
@@ -14,20 +15,21 @@ __pycache__/
 !.env.example
 .streamlit/secrets.toml
 
-# Student biometric data
+# Student Biometric Data
 data/students/
 data/unknown/
-
-# External and processed datasets
 data/external/
 data/processed/
+data/
 
 # Databases
 *.db
 *.sqlite
 *.sqlite3
+!database/
+!database/attendance.db
 
-# Experimental models
+# Experimental Models
 saved_models/
 *.pth
 *.pt
@@ -50,6 +52,6 @@ logs/
 .DS_Store
 Thumbs.db
 
-# Local datasets and biometric data
-data/
-
+# Backup Files
+backup_before_redesign/
+*.bak

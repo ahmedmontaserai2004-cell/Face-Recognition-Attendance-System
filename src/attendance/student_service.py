@@ -55,7 +55,7 @@ class StudentService:
 
             if len(detected_embeddings) > 1:
                 raise ValueError(
-                    f"multiple_faces: Multiple faces detected in image {index}"
+                   f"Please upload an image containing only one person's face. Multiple faces were detected, so we couldn't process this image."
                 )
 
             embeddings.append(detected_embeddings[0])

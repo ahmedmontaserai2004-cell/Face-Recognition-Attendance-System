@@ -29,7 +29,8 @@ def api_request(method, endpoint, **kwargs):
             return {"message": response.text}
 
     except requests.exceptions.ConnectionError:
-        raise APIError("Cannot connect to the backend. Make sure FastAPI is running.")
+        raise APIError( "We're having trouble connecting. "
+                        "Please try again in a few moments.")
 
     except requests.exceptions.Timeout:
         raise APIError("The backend request timed out.")

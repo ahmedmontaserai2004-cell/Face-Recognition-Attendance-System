@@ -1,451 +1,251 @@
 
 import streamlit as st
 import pandas as pd
+import altair as alt
 
 from frontend.components.header import render_header
-from frontend.services.api_client import (
-    api_get,
-    check_api_connection,
-    APIError
-)
+from frontend.services.api_client import api_get, check_api_connection, APIError
 
 
-# ==========================================
-# PAGE STYLES
-# ==========================================
-
-def load_dashboard_styles():
-
-    st.markdown(
-        """
-        <style>
-        .dashboard-section {
-            font-size: 19px;
-            font-weight: 700;
-            margin: 20px 0 12px 0;
-        }
-
-        .dashboard-subtitle {
-            color: #94A3B8;
-            font-size: 13px;
-        }
-
-        div[data-testid="stMetric"] {
-            background-color: rgba(128, 128, 128, 0.08);
-            border: 1px solid rgba(128, 128, 128, 0.18);
-            padding: 18px;
-            border-radius: 12px;
-        }
-
-        div[data-testid="stProgressBar"] {
-            margin-top: 10px;
-        }
-        </style>
-        """,
-        unsafe_allow_html=True
-    )
-
-
-# ==========================================
-# DATA LOADING
-# ==========================================
-
-def load_dashboard_data():
-
-    response = api_get("/dashboard/summary")
-
-    if not isinstance(response, dict):
-        raise APIError("Invalid dashboard response from backend.")
-
-    if response.get("status") != "success":
-        raise APIError("Dashboard summary could not be loaded.")
-
-    statistics = response.get("statistics", {})
-    recent_lectures = response.get("recent_lectures", [])
-
-    if not isinstance(statistics, dict):
-        raise APIError("Invalid dashboard statistics.")
-
-    if not isinstance(recent_lectures, list):
-        recent_lectures = []
-
-    return {
-        "statistics": statistics,
-        "recent_lectures": recent_lectures
-    }
-
-
-# ==========================================
-# METRIC CARD
-# ==========================================
-
-def render_metric(label, value, help_text=None):
-
-    st.metric(
-        label=label,
-        value=value,
-        help=help_text
-    )
-
-
-# ==========================================
-# SYSTEM OVERVIEW
-# ==========================================
-
-def render_system_overview(statistics):
-
-    st.markdown(
-        '<div class="dashboard-section">System Overview</div>',
-        unsafe_allow_html=True
-    )
-
-    col1, col2, col3, col4 = st.columns(4)
-
-    with col1:
-        render_metric(
-            "Total Students",
-            statistics.get("total_students", 0),
-            "All registered students"
-        )
-
-    with col2:
-        render_metric(
-            "Active Students",
-            statistics.get("active_students", 0),
-            "Currently active students"
-        )
-
-    with col3:
-        render_metric(
-            "Total Lectures",
-            statistics.get("total_lectures", 0),
-            "All registered lectures"
-        )
-
-    with col4:
-        render_metric(
-            "Active Lectures",
-            statistics.get("active_lectures", 0),
-            "Currently active lectures"
-        )
-
-    st.markdown("")
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        render_metric(
-            "Total Enrollments",
-            statistics.get("total_enrollments", 0),
-            "Total student lecture enrollments"
-        )
-
-    with col2:
-        render_metric(
-            "Recorded Attendance",
-            statistics.get("recorded_lectures", 0),
-            "Present + Absent records"
-        )
-
-
-# ==========================================
-# ATTENDANCE OVERVIEW
-# ==========================================
-
-def render_attendance_overview(statistics):
-
-    st.markdown(
-        '<div class="dashboard-section">Attendance Analytics</div>',
-        unsafe_allow_html=True
-    )
-
-    present = statistics.get("present", 0)
-    absent = statistics.get("absent", 0)
-    pending = statistics.get("pending", 0)
-
-    total = present + absent + pending
-
-    col1, col2, col3 = st.columns(3)
-
-    with col1:
-        st.metric(
-            label="Present",
-            value=present,
-            delta=None
-        )
-
-    with col2:
-        st.metric(
-            label="Absent",
-            value=absent,
-            delta=None
-        )
-
-    with col3:
-        st.metric(
-            label="Pending",
-            value=pending,
-            delta=None
-        )
-
-    if total == 0:
-
-        st.info(
-            "No attendance data available yet."
-        )
-
-        return
-
-    st.markdown("#### Attendance Distribution")
-
-    chart_data = pd.DataFrame({
-        "Status": ["Present", "Absent", "Pending"],
-        "Students": [present, absent, pending]
-    })
-
-    st.bar_chart(
-        chart_data,
-        x="Status",
-        y="Students",
-        use_container_width=True
-    )
-
-    attendance_rate = statistics.get(
-        "attendance_percentage",
-        0
-    )
-
-    try:
-        attendance_rate = float(attendance_rate)
-    except (TypeError, ValueError):
-        attendance_rate = 0.0
-
-    attendance_rate = max(
-        0.0,
-        min(100.0, attendance_rate)
-    )
-
-    st.markdown("#### Recorded Attendance Rate")
-
-    st.progress(
-        attendance_rate / 100,
-        text=f"{attendance_rate:.2f}%"
-    )
-
-    st.caption(
-        "Calculated from recorded Present and Absent records only. "
-        "Pending records are excluded."
-    )
-
-
-# ==========================================
-# RECENT LECTURES
-# ==========================================
-
-def render_recent_lectures(lectures):
-
-    st.markdown(
-        '<div class="dashboard-section">Recent Lectures</div>',
-        unsafe_allow_html=True
-    )
-
-    if not lectures:
-
-        st.info("No lectures available yet.")
-
-        return
-
-    rows = []
-
-    for lecture in lectures:
-
-        rows.append({
-            "Lecture": lecture.get(
-                "lecture_name", "N/A"
-            ),
-            "Course": lecture.get(
-                "course_name", "N/A"
-            ),
-            "Date": str(
-                lecture.get("lecture_date", "N/A")
-            ),
-            "Start Time": str(
-                lecture.get("start_time", "N/A")
-            ),
-            "End Time": str(
-                lecture.get("end_time", "N/A")
-            ),
-            "Status": (
-                "Active"
-                if lecture.get("is_active")
-                else "Inactive"
-            )
-        })
-
-    df = pd.DataFrame(rows)
-
-    st.dataframe(
-        df,
-        use_container_width=True,
-        hide_index=True,
-        column_config={
-            "Status": st.column_config.TextColumn(
-                "Status"
-            )
-        }
-    )
-
-
-# ==========================================
-# SYSTEM INFORMATION
-# ==========================================
-
-def render_system_information(connected):
-
-    st.markdown(
-        '<div class="dashboard-section">System Information</div>',
-        unsafe_allow_html=True
-    )
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-
-        st.markdown("#### Backend API")
-
-        if connected:
-            st.success("Connected and operational")
-        else:
-            st.error("Backend is unavailable")
-
-    with col2:
-
-        st.markdown("#### Recognition Engine")
-
-        st.info(
-            "Pretrained face recognition engine"
-        )
-
-
-# ==========================================
-# MAIN DASHBOARD
-# ==========================================
+# =====================================================
+# DASHBOARD
+# =====================================================
 
 def render_dashboard():
 
-    load_dashboard_styles()
-
     render_header(
-        title="Dashboard",
-        subtitle=(
-            "Smart Attendance System — "
-            "System overview and attendance analytics"
-        ),
-        icon="📊"
+        "Dashboard",
+        "Overview of students, lectures and attendance performance",
+        "bar-chart"
     )
-
-    # ======================================
-    # REFRESH CONTROLS
-    # ======================================
-
-    refresh_col, info_col = st.columns([1, 3])
-
-    with refresh_col:
-
-        refresh = st.button(
-            "🔄 Refresh Dashboard",
-            type="primary",
-            use_container_width=True
-        )
-
-    with info_col:
-
-        st.caption(
-            "Dashboard data is retrieved from the backend summary API."
-        )
-
-    if refresh:
-        st.rerun()
-
-    # ======================================
-    # BACKEND CONNECTION
-    # ======================================
-
-    connected, connection_data = check_api_connection()
-
-    if not connected:
-
-        st.error(
-            f"Backend connection failed: {connection_data}"
-        )
-
-        st.warning(
-            "Please start the FastAPI backend and refresh the dashboard."
-        )
-
-        return
-
-    # ======================================
-    # LOAD DASHBOARD DATA
-    # ======================================
 
     try:
+        data = api_get("/dashboard/summary") or {}
+        stats = data.get("statistics") or {}
+        lectures = data.get("recent_lectures") or []
 
-        with st.spinner("Loading dashboard data..."):
+        if not isinstance(stats, dict):
+            stats = {}
 
-            data = load_dashboard_data()
+        if not isinstance(lectures, list):
+            lectures = []
 
-    except APIError as error:
+        # Statistics
+        students = stats.get("total_students", 0)
+        active_students = stats.get("active_students", 0)
+        total_lectures = stats.get("total_lectures", 0)
+        active_lectures = stats.get("active_lectures", 0)
+        enrollments = stats.get("total_enrollments", 0)
 
-        st.error(
-            f"Unable to load dashboard data: {error}"
+        present = stats.get("present", 0)
+        absent = stats.get("absent", 0)
+        pending = stats.get("pending", 0)
+
+        attendance = max(
+            0,
+            min(float(stats.get("attendance_percentage", 0)), 100)
         )
 
-        return
+        # =================================================
+        # SYSTEM OVERVIEW
+        # =================================================
 
-    except Exception as error:
+        st.markdown("## System Overview")
+        st.caption("Quick summary of your attendance system")
 
-        st.error(
-            f"Unexpected dashboard error: {error}"
-        )
+        cards = [
+            ("Total Students", students, f"{active_students} active", "#22C5D9"),
+            ("Total Lectures", total_lectures, f"{active_lectures} active", "#8B7CFF"),
+            ("Enrollments", enrollments, "Total registrations", "#28CFA5"),
+            ("Attendance Rate", f"{attendance:.1f}%", "Overall performance", "#F5BB58")
+        ]
 
-        return
+        columns = st.columns(4, gap="medium")
 
-    statistics = data["statistics"]
-    recent_lectures = data["recent_lectures"]
+        for column, (title, value, caption, accent) in zip(columns, cards):
+            with column:
+                with st.container(border=True):
+                    st.markdown(
+                        f"""
+                        <div style="
+                            height:4px;
+                            background:{accent};
+                            border-radius:5px;
+                            margin-bottom:12px;
+                        "></div>
+                        """,
+                        unsafe_allow_html=True
+                    )
 
-    # ======================================
-    # SYSTEM OVERVIEW
-    # ======================================
+                    st.caption(title)
 
-    render_system_overview(statistics)
+                    st.markdown(
+                        f"""
+                        <div style="
+                            color:{accent};
+                            font-size:30px;
+                            font-weight:750;
+                            margin:5px 0;
+                        ">{value}</div>
+                        """,
+                        unsafe_allow_html=True
+                    )
 
-    st.divider()
+                    st.caption(caption)
 
-    # ======================================
-    # ATTENDANCE ANALYTICS
-    # ======================================
+        # =================================================
+        # ATTENDANCE ANALYTICS
+        # =================================================
 
-    render_attendance_overview(statistics)
+        st.divider()
 
-    st.divider()
+        left, right = st.columns([1.5, 1], gap="large")
 
-    # ======================================
-    # RECENT LECTURES
-    # ======================================
+        with left:
+            st.markdown("## Attendance Statistics")
+            st.caption("Overview of attendance records")
 
-    render_recent_lectures(recent_lectures)
+            chart_data = pd.DataFrame({
+                "Category": ["Present", "Absent", "Pending"],
+                "Students": [present, absent, pending]
+            })
 
-    st.divider()
+            dark_chart = (
+                alt.Chart(chart_data)
+                .mark_bar(
+                    cornerRadiusEnd=7,
+                    size=55
+                )
+                .encode(
+                    x=alt.X(
+                        "Category:N",
+                        sort=None,
+                        axis=alt.Axis(
+                            title=None,
+                            labelColor="#F1F5F9",
+                            labelFontSize=12,
+                            domainColor="#385477",
+                            tickColor="#385477"
+                        )
+                    ),
+                    y=alt.Y(
+                        "Students:Q",
+                        axis=alt.Axis(
+                            title=None,
+                            labelColor="#B8C7D9",
+                            labelFontSize=11,
+                            gridColor="#29415F",
+                            gridOpacity=0.65,
+                            domain=False
+                        )
+                    ),
+                    color=alt.Color(
+                        "Category:N",
+                        scale=alt.Scale(
+                            domain=["Present", "Absent", "Pending"],
+                            range=["#28CFA5", "#FF7185", "#F5BB58"]
+                        ),
+                        legend=None
+                    ),
+                    tooltip=[
+                        alt.Tooltip("Category:N", title="Status"),
+                        alt.Tooltip("Students:Q", title="Count")
+                    ]
+                )
+                .properties(
+                    height=280,
+                    background="transparent"
+                )
+                .configure_view(
+                    strokeOpacity=0
+                )
+                .configure_axis(
+                    titleColor="#F1F5F9"
+                )
+            )
 
-    # ======================================
-    # SYSTEM INFORMATION
-    # ======================================
+            with st.container(border=True):
+                st.altair_chart(
+                    dark_chart,
+                    use_container_width=True,
+                    theme=None
+                )
 
-    render_system_information(connected)
+        # =================================================
+        # ATTENDANCE PERFORMANCE
+        # =================================================
 
-    st.divider()
+        with right:
+            st.markdown("## Attendance Performance")
 
-    st.caption(
-        "Smart Attendance System | Dashboard"
-    )
+            with st.container(border=True):
+                st.metric(
+                    "Attendance Rate",
+                    f"{attendance:.1f}%"
+                )
+
+                st.progress(attendance / 100)
+
+                st.caption(
+                    "Percentage of recorded attendance marked present."
+                )
+
+            st.markdown("## Backend Connection")
+
+            try:
+                if check_api_connection():
+                    st.success("Backend Online")
+                else:
+                    st.error("Backend Offline")
+
+            except Exception:
+                st.warning("Backend Status Unavailable")
+
+        # =================================================
+        # RECENT LECTURES
+        # =================================================
+
+        st.divider()
+
+        st.markdown("## Recent Lectures")
+        st.caption("Latest lectures registered in the system")
+
+        if lectures:
+
+            rows = [
+                {
+                    "Lecture": item.get("lecture_name", "-"),
+                    "Course": item.get("course_name", "-"),
+                    "Date": item.get("lecture_date", "-"),
+                    "Start": item.get("start_time", "-"),
+                    "End": item.get("end_time", "-"),
+                    "Status": (
+                        "Active" if item.get("is_active")
+                        else "Inactive"
+                    )
+                }
+                for item in lectures
+                if isinstance(item, dict)
+            ]
+
+            st.dataframe(
+                pd.DataFrame(rows),
+                use_container_width=True,
+                hide_index=True
+            )
+
+        else:
+            st.info("No recent lectures available.")
+
+        # =================================================
+        # REFRESH
+        # =================================================
+
+        if st.button("↻ Refresh Dashboard"):
+            st.rerun()
+
+    except APIError as e:
+        st.error(f"Could not load dashboard data: {e}")
+
+    except Exception as e:
+        st.error(f"Dashboard error: {e}")

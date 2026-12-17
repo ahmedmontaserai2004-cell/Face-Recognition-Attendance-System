@@ -279,3 +279,161 @@ def render_database_management():
                 f"Could not load lectures: {error}"
             )
 
+
+
+''' 
+import streamlit as st
+
+from frontend.components.header import render_header
+from frontend.services.api_client import api_get, api_delete, APIError
+
+
+def render_students():
+    response = api_get("/students", params={"active_only": False})
+    students = response.get("students", [])
+
+    st.metric("Total Students", len(students))
+
+    if not students:
+        st.info("No students found.")
+        return
+
+    lookup = {s["id"]: s for s in students}
+
+    selected_id = st.selectbox(
+        "Select Student",
+        list(lookup),
+        format_func=lambda x: (
+            f'{lookup[x].get("student_code", "-")} | '
+            f'{lookup[x].get("full_name", "-")}'
+        ),
+        key="db_student"
+    )
+
+    student = lookup[selected_id]
+
+    with st.container(border=True):
+        st.markdown(f"### {student.get('full_name', '-')}")
+        st.write(f"**Student Code:** {student.get('student_code', '-')}")
+        st.write(f"**Email:** {student.get('email') or '-'}")
+        st.write(f"**Department:** {student.get('department', '-')}")
+        st.write(f"**Level:** {student.get('level', '-')}")
+        st.write(
+            f"**Status:** {'Active' if student.get('is_active') else 'Inactive'}"
+        )
+
+    st.warning(
+        "Deleting a student is permanent. Students linked to attendance "
+        "or enrollments are protected by the system."
+    )
+
+    confirm = st.checkbox(
+        "I confirm that I want to permanently delete this student.",
+        key=f"confirm_student_{selected_id}"
+    )
+
+    if st.button(
+        "Delete Student",
+        disabled=not confirm,
+        type="primary",
+        key="delete_student"
+    ):
+        try:
+            api_delete(f"/students/{selected_id}")
+            st.success("Student deleted successfully.")
+            st.rerun()
+        except APIError as error:
+            st.error(f"Student could not be deleted: {error}")
+
+
+def render_lectures():
+    response = api_get("/lectures", params={"active_only": False})
+    lectures = response.get("lectures", [])
+
+    st.metric("Total Lectures", len(lectures))
+
+    if not lectures:
+        st.info("No lectures found.")
+        return
+
+    lookup = {item["id"]: item for item in lectures}
+
+    selected_id = st.selectbox(
+        "Select Lecture",
+        list(lookup),
+        format_func=lambda x: (
+            f'{lookup[x].get("lecture_name", "-")} | '
+            f'{lookup[x].get("course_name", "-")} | '
+            f'{lookup[x].get("lecture_date", "-")}'
+        ),
+        key="db_lecture"
+    )
+
+    lecture = lookup[selected_id]
+
+    with st.container(border=True):
+        st.markdown(f"### {lecture.get('lecture_name', '-')}")
+        st.write(f"**Course:** {lecture.get('course_name', '-')}")
+        st.write(f"**Date:** {lecture.get('lecture_date', '-')}")
+        st.write(
+            f"**Time:** {lecture.get('start_time', '-')} - "
+            f"{lecture.get('end_time', '-')}"
+        )
+        st.write(
+            f"**Status:** {'Active' if lecture.get('is_active') else 'Inactive'}"
+        )
+
+    st.warning("Deleting a lecture is permanent.")
+
+    confirm = st.checkbox(
+        "I confirm that I want to permanently delete this lecture.",
+        key=f"confirm_lecture_{selected_id}"
+    )
+
+    if st.button(
+        "Delete Lecture",
+        disabled=not confirm,
+        type="primary",
+        key="delete_lecture"
+    ):
+        try:
+            api_delete(f"/lectures/{selected_id}")
+            st.success("Lecture deleted successfully.")
+            st.rerun()
+        except APIError as error:
+            st.error(f"Lecture could not be deleted: {error}")
+
+
+def render_database_management():
+    if st.session_state.get("user_role") != "owner":
+        st.error("Access restricted. Owner permission is required.")
+        return
+
+    render_header(
+        title="Database Management",
+        subtitle="Manage student and lecture records.",
+        icon="database"
+    )
+
+    st.warning(
+        "Permanent deletion cannot be undone. "
+        "Records connected to attendance or enrollments may be protected."
+    )
+
+    students_tab, lectures_tab = st.tabs([
+        "Students",
+        "Lectures"
+    ])
+
+    with students_tab:
+        try:
+            render_students()
+        except APIError as error:
+            st.error(f"Could not load student records: {error}")
+
+    with lectures_tab:
+        try:
+            render_lectures()
+        except APIError as error:
+            st.error(f"Could not load lecture records: {error}")
+'''

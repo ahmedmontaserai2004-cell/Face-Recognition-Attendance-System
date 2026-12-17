@@ -10,7 +10,7 @@ from src.database.models import Student
 
 class RecognitionService:
 
-    def __init__(self, threshold=0.5):
+    def __init__(self, threshold=0.6):
 
         self.engine = InsightFaceEngine()
         self.matcher = FaceMatcher()
